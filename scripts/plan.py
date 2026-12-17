@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import time
 
 ME = os.environ.get("ME", "harry1129")
 SHARDS = 8
@@ -51,12 +52,20 @@ for full in upstream:
         )
 
 for full in to_fork:
-    try:
-        gh("-X", "POST", f"repos/{full}/forks", "--silent")
-        print(f"forked: {full}")
-        sync.append({"full": full, "size": 100000})
-    except RuntimeError as e:
-        print(f"::warning::fork 失败 {full}: {e}")
+    for attempt in range(6):
+        try:
+            gh("-X", "POST", f"repos/{full}/forks", "--silent")
+            print(f"forked: {full}")
+            sync.append({"full": full, "size": 100000})
+            time.sleep(5)  # 避免触发创建仓库的二次限流
+            break
+        except RuntimeError as e:
+            if "too quickly" in str(e).lower() and attempt < 5:
+                print(f"被限流,等 60s 重试: {full}")
+                time.sleep(60)
+            else:
+                print(f"::warning::fork 失败 {full}: {e}")
+                break
 
 for c in conflicts:
     print(f"::warning::名字冲突 {c}")
