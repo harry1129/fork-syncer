@@ -2,7 +2,7 @@ name: sync-forks
 
 on:
   schedule:
-    - cron: "37 18 * * *" # 每天 UTC 18:37(北京时间 02:37)
+    - cron: "37 12 * * *" # 每天 UTC 12:37(北京时间 20:37)
   workflow_dispatch:
 
 concurrency:
