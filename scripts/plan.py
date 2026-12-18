@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 ME = os.environ.get("ME", "harry1129")
 SHARDS = 8
@@ -29,26 +30,44 @@ for r in paged("orgs/pingcap/repos"):
 for r in paged("orgs/tikv/repos"):
     upstream.append(f"tikv/{r['name']}")
 
-# 我的仓库: name -> {fork, parent, size}
+# 我的仓库: name -> 是否 fork(列表接口不带 parent,需单独查)
 mine = {}
+sizes = {}
 for r in paged("user/repos?affiliation=owner&visibility=all"):
-    mine[r["name"]] = {
-        "fork": r["fork"],
-        "parent": r["parent"]["full_name"] if r.get("parent") else None,
-        "size": r.get("size", 0),
-    }
+    mine[r["name"]] = r["fork"]
+    sizes[r["name"]] = r.get("size", 0)
+
+fork_names = [n for n, is_fork in mine.items() if is_fork]
+
+
+def parent_of(name):
+    try:
+        return gh(f"repos/{ME}/{name}", "--jq", ".parent.full_name").strip() or None
+    except RuntimeError:
+        return None
+
+
+with ThreadPoolExecutor(8) as ex:
+    parents = dict(zip(fork_names, ex.map(parent_of, fork_names)))
 
 to_fork, conflicts, sync = [], [], []
 for full in upstream:
     name = full.split("/", 1)[1]
-    m = mine.get(name)
-    if m is None:
+    is_fork = mine.get(name)
+    if is_fork is None:
         to_fork.append(full)
-    elif m["fork"] and m["parent"] == full:
-        sync.append({"full": full, "size": m["size"]})
+    elif is_fork and parents.get(name) == full:
+        sync.append({"full": full, "size": sizes.get(name, 1000)})
+    elif is_fork and parents.get(name) is None:
+        # parent 查询失败(如 .project 偶发):幂等地再 fork 一次确认归属
+        try:
+            gh("-X", "POST", f"repos/{full}/forks", "--silent")
+            sync.append({"full": full, "size": sizes.get(name, 1000)})
+        except RuntimeError:
+            conflicts.append(f"harry1129/{name} 已存在但 parent 未知,跳过 {full}")
     else:
         conflicts.append(
-            f"harry1129/{name} 已存在(parent={m['parent'] or '非fork'}),跳过 {full}"
+            f"harry1129/{name} 已存在(parent={parents.get(name) or '非fork'}),跳过 {full}"
         )
 
 for full in to_fork:
