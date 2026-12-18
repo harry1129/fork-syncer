@@ -28,6 +28,7 @@ Actions → sync-forks → Run workflow,或:
 gh workflow run sync.yml -R harry1129/fork-syncer
 ```
 
-## 已知跳过项
+## 已知事项
 
-- `tikv/rocksdb`:`harry1129/rocksdb` 已是 `meta/rocksdb` 的 fork(同一 fork 网络),无法同时 fork 两个
+- `pingcap/community` 与 `tikv/community`、`pingcap/website` 与 `tikv/website` 是跨组织同 fork 网络仓库,GitHub 不允许同一网络 fork 两次。你的 `community` 从 `tikv/community` 同步、`website` 从 `pingcap/website` 同步,每天日志会各有一条冲突告警,属正常
+- 同步只覆盖同名分支 + 新增上游分支,不会删除 fork 中你自建的分支
