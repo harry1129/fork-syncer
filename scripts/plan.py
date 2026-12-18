@@ -47,6 +47,14 @@ def parent_of(name):
         return None
 
 
+def disable_actions(name):
+    """fork 继承的 CI workflow 会在同步推送时失败并发邮件,禁用 fork 的 Actions。"""
+    try:
+        gh("-X", "PUT", f"repos/{ME}/{name}/actions/permissions", "-F", "enabled=false", "--silent")
+    except RuntimeError as e:
+        print(f"::warning::禁用 Actions 失败 {name}: {e}")
+
+
 with ThreadPoolExecutor(8) as ex:
     parents = dict(zip(fork_names, ex.map(parent_of, fork_names)))
 
@@ -63,6 +71,7 @@ for full in upstream:
         try:
             gh("-X", "POST", f"repos/{full}/forks", "--silent")
             sync.append({"full": full, "size": sizes.get(name, 1000)})
+            disable_actions(name)
         except RuntimeError:
             conflicts.append(f"harry1129/{name} 已存在但 parent 未知,跳过 {full}")
     else:
@@ -75,6 +84,7 @@ for full in to_fork:
         try:
             gh("-X", "POST", f"repos/{full}/forks", "--silent")
             print(f"forked: {full}")
+            disable_actions(full.split("/", 1)[1])
             sync.append({"full": full, "size": 100000})
             time.sleep(5)  # 避免触发创建仓库的二次限流
             break
